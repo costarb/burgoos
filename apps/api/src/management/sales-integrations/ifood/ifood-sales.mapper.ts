@@ -117,13 +117,21 @@ function mask(value: string | undefined): string | null {
   return suffix ? `****${suffix}` : "********";
 }
 
+/** One formatter per time zone: building an Intl formatter per sale is slow and allocates native memory. */
+const merchantDateFormats = new Map<string, Intl.DateTimeFormat>();
+
 export function merchantDate(instant: string, timezone: string): string {
-  const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone: timezone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).formatToParts(new Date(instant));
+  let format = merchantDateFormats.get(timezone);
+  if (!format) {
+    format = new Intl.DateTimeFormat("en-US", {
+      timeZone: timezone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    });
+    merchantDateFormats.set(timezone, format);
+  }
+  const parts = format.formatToParts(new Date(instant));
   const value = Object.fromEntries(parts.map((part) => [part.type, part.value]));
   return `${value.year}-${value.month}-${value.day}`;
 }

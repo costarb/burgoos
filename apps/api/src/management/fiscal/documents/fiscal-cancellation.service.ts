@@ -15,8 +15,8 @@ import { FiscalNotifierService } from "./fiscal-notifier.service";
 export type CancellationOrigin = "ORDER_CANCELLED" | "ORDER_DELETED" | "TAB_CANCELLED" | "MANUAL";
 
 const PENDING_URL = "/admin/fiscal?tab=pendencias";
-const formatTime = (date: Date) =>
-  new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" }).format(date);
+const TIME_FORMAT = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" });
+const formatTime = (date: Date) => TIME_FORMAT.format(date);
 
 /**
  * Cancels the NFC-e when its sale is cancelled. Providers with API cancellation get a job;

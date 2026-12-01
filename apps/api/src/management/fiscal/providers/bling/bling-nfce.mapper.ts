@@ -30,18 +30,19 @@ const BATCH_PENDING_CSTAT = new Set(["103", "105"]);
 const round2 = (value: number) => Math.round(value * 100) / 100;
 
 /** "2026-10-30 18:26:45" in São Paulo time, the format Bling expects. */
+/** Created once: building an Intl formatter per call is slow and allocates native memory. */
+const BLING_DATE_TIME_FORMAT = new Intl.DateTimeFormat("sv-SE", {
+  timeZone: "America/Sao_Paulo",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+});
+
 export function blingDateTime(date: Date): string {
-  return new Intl.DateTimeFormat("sv-SE", {
-    timeZone: "America/Sao_Paulo",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-  })
-    .format(date)
-    .replace("T", " ");
+  return BLING_DATE_TIME_FORMAT.format(date).replace("T", " ");
 }
 
 const formatNcm = (ncm: string) => `${ncm.slice(0, 4)}.${ncm.slice(4, 6)}.${ncm.slice(6, 8)}`;

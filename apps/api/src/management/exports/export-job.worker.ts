@@ -954,12 +954,15 @@ function truncatePdfText(value: string, maxLength: number): string {
   return `${value.slice(0, Math.max(maxLength - 1, 1))}.`;
 }
 
+/** Created once: building an Intl formatter per call is slow and allocates native memory. */
+const PDF_DATE_FORMAT = new Intl.DateTimeFormat("pt-BR", {
+  dateStyle: "short",
+  timeStyle: "short",
+  timeZone: "America/Sao_Paulo",
+});
+
 function formatPdfDate(value: Date): string {
-  return new Intl.DateTimeFormat("pt-BR", {
-    dateStyle: "short",
-    timeStyle: "short",
-    timeZone: "America/Sao_Paulo",
-  }).format(value);
+  return PDF_DATE_FORMAT.format(value);
 }
 
 function buildPdf(contentStream: string, page: { width: number; height: number }): Buffer {

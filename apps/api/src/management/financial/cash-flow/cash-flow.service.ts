@@ -659,6 +659,14 @@ function accountNameFor(accountId: string | null, accountNames: Map<string, stri
   return accountNames.get(accountId) ?? "Conta financeira";
 }
 
+/** Created once: building an Intl formatter per call is slow and allocates native memory. */
+const BUSINESS_DATE_FORMAT = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "America/Sao_Paulo",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+
 function toDateOnly(value: Date): string {
   const isProviderDateWithoutTime =
     value.getUTCHours() === 0 &&
@@ -670,10 +678,5 @@ function toDateOnly(value: Date): string {
     return value.toISOString().slice(0, 10);
   }
 
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "America/Sao_Paulo",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(value);
+  return BUSINESS_DATE_FORMAT.format(value);
 }
