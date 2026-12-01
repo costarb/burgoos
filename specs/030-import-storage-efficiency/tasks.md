@@ -81,8 +81,8 @@
 
 ## Phase E: Polish
 
-- [ ] T025 [X] Verificação final contra a spec: SC-001 a SC-007 com as consultas do quickstart depois de cada fase em produção; registrar os resultados no fim deste arquivo
-- [ ] T026 [X] Marcar a spec como `Implemented` e atualizar o `AGENTS.md` se a próxima feature mudar
+- [X] T025 [X] Verificação final contra a spec: SC-001 a SC-007 com as consultas do quickstart depois de cada fase em produção; registrar os resultados no fim deste arquivo
+- [X] T026 [X] Marcar a spec como `Implemented` e atualizar o `AGENTS.md` se a próxima feature mudar
 
 ## Dependencies & Execution Order
 
@@ -118,3 +118,11 @@ Medições de 19/11/2026, três dias depois das quatro fases em produção:
 | SC-002 | movimentos 42 MB e banco 132 MB. Causa: o `normalized_data` guardava uma segunda cópia do payload (`sale.raw`), que a redação de 30 dias não alcança: 18 MB dos 25 MB vivos de movimentos e 10 MB em `provider_transaction_states`. Corrigido na branch `035-import-raw-dedupe` (a cópia deixa de ser gravada e a retenção limpa o legado); depois do deploy e da limpeza noturna, um `VACUUM FULL` nas duas tabelas | Pendente |
 | SC-004 | nenhum OOM de 14/11 a 27/11. O RSS subiu de 134 para 380 MB em dois degraus, ambos numa chamada MCP `posicao_caixa` (23/11 01:20 e 14:56 UTC), com heap estável em ~65 MB: memória nativa do Prisma retida, não vazamento. Estável em 380 MB há 4 dias (limite 512 MB) | OK, com folga menor |
 | SC-007 | nenhum movimento `NEW`/`FAILED` parado em execução automática desde 18/11; todos os pedidos de 18 a 26/11 com NFC-e autorizada, exceto os 29 do Mercado Pago de 20/11 (execução travada, importados em 22/11 como retroativos) e 1 do PagBank de 24/11 às 20:58 (o EDI só publicou depois da janela de 10 min após a meia-noite; entrou pela importação manual de 25/11) | OK, com 2 exceções conhecidas |
+
+### Fechamento em 01/12/2026
+
+| Critério | Medido | Situação |
+|---|---|---|
+| SC-002 | depois da correção da cópia do payload (PR #47), da limpeza dos jobs concluídos (PR #49) e do `VACUUM FULL`: movimentos 17 MB e banco 77 MB (eram 121 MB e 192 MB em 16/11). `background_jobs` + `background_job_attempts` caíram de 38 MB para 4 MB | OK |
+
+Todos os critérios atendidos. A retenção noturna mantém os volumes: execuções automáticas sem venda nova e jobs de importação automática concluídos saem em 2 dias, payloads são redigidos em 30 dias e os demais jobs concluídos saem em 90 dias.
