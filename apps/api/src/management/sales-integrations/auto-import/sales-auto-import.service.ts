@@ -18,8 +18,11 @@ const PREVIOUS_DAY_WINDOW_MS = 10 * 60_000;
 
 export type AutoImportCycleResult = "success" | "skipped" | "failed";
 
+/** Created once: building an Intl formatter per call is slow and allocates native memory. */
+const BUSINESS_DATE_FORMAT = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" });
+
 function businessDate(date: Date): string {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(date);
+  return BUSINESS_DATE_FORMAT.format(date);
 }
 
 /**

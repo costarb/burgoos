@@ -9,8 +9,11 @@ import { FiscalEmissionService } from "./fiscal-emission.service";
 import type { FiscalTarget } from "./fiscal-sale.loader";
 
 /** Start of the current business day (São Paulo) as a UTC instant. */
+/** Created once: building an Intl formatter per call is slow and allocates native memory. */
+const ZONE_OFFSET_FORMAT = new Intl.DateTimeFormat("en-US", { timeZone: BUSINESS_TIME_ZONE, timeZoneName: "longOffset" });
+
 export function startOfBusinessDay(now = new Date()): Date {
-  const zoneName = new Intl.DateTimeFormat("en-US", { timeZone: BUSINESS_TIME_ZONE, timeZoneName: "longOffset" })
+  const zoneName = ZONE_OFFSET_FORMAT
     .formatToParts(now)
     .find((part) => part.type === "timeZoneName")?.value;
   const offset = zoneName?.replace("GMT", "") || "+00:00";

@@ -147,19 +147,21 @@ function zonedDateTimeToUtc(
   return new Date(candidate);
 }
 
+/** Created once: building an Intl formatter per call is slow and allocates native memory. */
+const BUSINESS_DATE_TIME_PARTS_FORMAT = new Intl.DateTimeFormat("en-US", {
+  timeZone: BUSINESS_TIME_ZONE,
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+  hourCycle: "h23",
+});
+
 function businessDateTimeParts(date: Date) {
-  const formatter = new Intl.DateTimeFormat("en-US", {
-    timeZone: BUSINESS_TIME_ZONE,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-    hourCycle: "h23",
-  });
   const values = Object.fromEntries(
-    formatter
+    BUSINESS_DATE_TIME_PARTS_FORMAT
       .formatToParts(date)
       .filter((part) => part.type !== "literal")
       .map((part) => [part.type, Number(part.value)])

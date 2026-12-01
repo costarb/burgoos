@@ -31,12 +31,15 @@ const IMAGE_FOLDER: Record<ImageKeyPurpose, string> = {
 };
 
 /** Year and month of the issue date in the business time zone (a note at 22:00 on the 31st stays in that month). */
+/** Created once: building an Intl formatter per call is slow and allocates native memory. */
+const YEAR_MONTH_FORMAT = new Intl.DateTimeFormat("en-CA", {
+  timeZone: BUSINESS_TIME_ZONE,
+  year: "numeric",
+  month: "2-digit",
+});
+
 function businessYearMonth(date: Date): { year: string; month: string } {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: BUSINESS_TIME_ZONE,
-    year: "numeric",
-    month: "2-digit",
-  }).formatToParts(date);
+  const parts = YEAR_MONTH_FORMAT.formatToParts(date);
   return {
     year: parts.find((part) => part.type === "year")?.value ?? String(date.getUTCFullYear()),
     month: parts.find((part) => part.type === "month")?.value ?? String(date.getUTCMonth() + 1).padStart(2, "0"),
