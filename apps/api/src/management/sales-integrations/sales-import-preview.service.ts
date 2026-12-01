@@ -477,11 +477,14 @@ export function isDateBlockedForProvider(
   return date > today;
 }
 
+/** Created once: building an Intl formatter per call is slow and allocates native memory. */
+const BUSINESS_DATE_FORMAT = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "America/Sao_Paulo",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+
 function businessDate(date: Date): string {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "America/Sao_Paulo",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(date);
+  return BUSINESS_DATE_FORMAT.format(date);
 }

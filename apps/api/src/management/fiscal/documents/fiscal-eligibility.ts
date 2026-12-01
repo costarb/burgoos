@@ -3,13 +3,16 @@ import type { FiscalSale } from "./fiscal-sale.loader";
 
 export const BUSINESS_TIME_ZONE = "America/Sao_Paulo";
 
+/** Created once: building an Intl formatter per call is slow and allocates native memory. */
+const BUSINESS_DATE_FORMAT = new Intl.DateTimeFormat("en-CA", {
+  timeZone: BUSINESS_TIME_ZONE,
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+
 export function businessDate(date: Date): string {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: BUSINESS_TIME_ZONE,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(date);
+  return BUSINESS_DATE_FORMAT.format(date);
 }
 
 export type IneligibleReason =
