@@ -327,4 +327,132 @@ describe("CashFlowService", () => {
       }),
     ]);
   });
+
+  describe("bounded history (memory)", () => {
+    const day = (offset: number, hour = 15) =>
+      new Date(Date.UTC(2026, 7, 1 + offset, hour, 0, 0));
+    const orders = Array.from({ length: 2500 }, (_, index) => ({
+      id: `order-${String(index).padStart(5, "0")}`,
+      status: "DELIVERED",
+      customerName: `Cliente ${index}`,
+      total: new Prisma.Decimal(30 + (index % 7)),
+      paymentInstitution: index % 3 === 0 ? "CAIXA_LOCAL" : null,
+      paymentInstitutionId: index % 3 === 0 ? null : index % 3 === 1 ? "inst-mp" : "inst-unknown",
+      paymentGrossAmount: index % 2 ? new Prisma.Decimal(30 + (index % 7)) : null,
+      paymentNetAmount: index % 4 === 1 ? new Prisma.Decimal(28.5) : null,
+      // Some orders are released days later, a few with a provider date without time.
+      paymentReleaseExpectedAt:
+        index % 5 === 0 ? null : index % 11 === 0 ? new Date(Date.UTC(2026, 7, 1 + (index % 125))) : day(index % 125, 18),
+      createdAt: day(index % 120, 12 + (index % 10)),
+      deletedAt: null,
+    }));
+    const build = () => {
+      const findOrders = vi.fn(async (args: { where: { id?: { gt: string } }; take: number }) => {
+        const after = args.where.id?.gt;
+        return orders.filter((order) => !after || order.id > after).slice(0, args.take);
+      });
+      const prismaMock = {
+        financialAccount: {
+          findMany: vi.fn().mockResolvedValue([
+            {
+              id: "cash",
+              name: "Caixa Local",
+              paymentInstitution: "CAIXA_LOCAL",
+              paymentInstitutionId: null,
+              openingBalance: new Prisma.Decimal(500),
+              openingBalanceAt: day(0, 3),
+            },
+            {
+              id: "mp",
+              name: "Mercado Pago",
+              paymentInstitution: null,
+              paymentInstitutionId: "inst-mp",
+              openingBalance: new Prisma.Decimal(0),
+              openingBalanceAt: day(0, 3),
+            },
+          ]),
+        },
+        order: { findMany: findOrders },
+        payable: { findMany: vi.fn().mockResolvedValue([]) },
+        payablePayment: {
+          findMany: vi.fn().mockResolvedValue(
+            Array.from({ length: 40 }, (_, index) => ({
+              id: `payment-${index}`,
+              financialAccountId: index % 2 ? "cash" : "mp",
+              amount: new Prisma.Decimal(120 + index),
+              paidAt: day(index * 3, 14),
+              payable: { description: `Conta ${index}` },
+              financialAccount: { name: index % 2 ? "Caixa Local" : "Mercado Pago" },
+            }))
+          ),
+        },
+        cashMovement: {
+          findMany: vi.fn().mockResolvedValue(
+            Array.from({ length: 20 }, (_, index) => ({
+              id: `movement-${index}`,
+              type: index % 3 === 0 ? CashMovementType.TRANSFER : index % 3 === 1 ? CashMovementType.MANUAL_INFLOW : CashMovementType.MANUAL_OUTFLOW,
+              financialAccountId: "mp",
+              destinationAccountId: index % 3 === 0 ? "cash" : null,
+              amount: new Prisma.Decimal(75),
+              occurredAt: day(index * 6, 20),
+              description: `Movimento ${index}`,
+              financialAccount: { name: "Mercado Pago" },
+              destinationAccount: index % 3 === 0 ? { name: "Caixa Local" } : null,
+            }))
+          ),
+        },
+        financialAudit: { findMany: vi.fn() },
+      };
+      return { service: new CashFlowService(prismaMock as never), findOrders };
+    };
+    const asOf = new Date("2026-11-20T02:59:59.999Z"); // end of 19/11 in Sao Paulo
+    const projectionEnd = new Date("2026-12-20T02:59:59.999Z");
+
+    it("keeps balances and projection identical while listing only the recent events", async () => {
+      const { service, findOrders } = build();
+      const full = await service.getPosition("tenant", asOf, projectionEnd, [], { ledgerFrom: new Date("2000-01-01") });
+      const bounded = await service.getPosition("tenant", asOf, projectionEnd);
+
+      // Orders come in pages, never all at once.
+      expect(findOrders.mock.calls.every(([args]) => args.take === 1000)).toBe(true);
+      expect(bounded.currentBalance).toBe(full.currentBalance);
+      expect(bounded.accounts).toEqual(full.accounts);
+      expect(bounded.projection).toEqual(full.projection);
+      expect(bounded.timeline).toEqual(full.timeline);
+      expect(bounded.projectedBalance).toBe(full.projectedBalance);
+      // Recent events are the same, with the same running balance.
+      const fromKey = "2026-10-19";
+      const recent = full.ledger.filter((entry) => entry.occurredAt >= fromKey);
+      expect(bounded.ledger.filter((entry) => !entry.sourceId.startsWith("carried:"))).toEqual(recent);
+      expect(bounded.ledger.length).toBeLessThan(full.ledger.length / 3);
+      const carried = bounded.ledger.filter((entry) => entry.sourceId.startsWith("carried:"));
+      expect(carried.every((entry) => entry.occurredAt === "2026-10-18")).toBe(true);
+      expect(carried[0].description).toBe("Saldo anterior a 19/10/2026");
+    });
+
+    it("keeps statements identical, with the history before the period as opening balance", async () => {
+      const { service } = build();
+      const start = new Date("2026-10-01T03:00:00.000Z");
+      const end = new Date("2026-10-31T02:59:59.999Z");
+      const full = await service.getPosition("tenant", end, end, [], { ledgerFrom: new Date("2000-01-01") });
+      const prior = full.ledger.filter((entry) => entry.occurredAt < "2026-10-01");
+      const period = full.ledger.filter((entry) => entry.occurredAt >= "2026-10-01" && entry.occurredAt <= "2026-10-30");
+
+      const statement = await service.getStatement("tenant", start, end);
+
+      expect(statement.openingBalance).toBe(prior[prior.length - 1].runningBalance);
+      expect(statement.closingBalance).toBe(period[period.length - 1].runningBalance);
+      expect(statement.days.flatMap((bucket) => bucket.entries.map((entry) => entry.sourceId))).toEqual(
+        period.map((entry) => entry.sourceId)
+      );
+    });
+
+    it("sums per account only the events of the selected accounts", async () => {
+      const { service } = build();
+      const full = await service.getPosition("tenant", asOf, projectionEnd, ["mp"], { ledgerFrom: new Date("2000-01-01") });
+      const bounded = await service.getPosition("tenant", asOf, projectionEnd, ["mp"]);
+      expect(bounded.currentBalance).toBe(full.currentBalance);
+      expect(bounded.accounts).toEqual(full.accounts);
+    });
+  });
 });

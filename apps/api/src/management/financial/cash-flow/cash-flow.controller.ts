@@ -129,14 +129,17 @@ export class CashFlowController {
   async getLedger(
     @CurrentUser() user: AuthUser,
     @Query("asOf") asOf?: string,
-    @Query("financialAccountId") financialAccountId?: string | string[]
+    @Query("financialAccountId") financialAccountId?: string | string[],
+    @Query("start") start?: string
   ) {
     const referenceDate = asOf ? endOfDay(parseDate(asOf)) : new Date();
+    // Events before `start` (default: 31 days before asOf) come summed as "saldo anterior".
     const position = await this.cashFlowService.getPosition(
       user.tenantId,
       referenceDate,
       referenceDate,
-      normalizeQueryValues(financialAccountId)
+      normalizeQueryValues(financialAccountId),
+      start ? { ledgerFrom: parseDate(start) } : {}
     );
     return position.ledger;
   }
