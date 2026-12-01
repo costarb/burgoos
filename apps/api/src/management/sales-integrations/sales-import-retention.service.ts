@@ -30,11 +30,15 @@ const SALES_IMPORT_BATCH = 2000;
 const AUTOMATIC_RUN_RETENTION_DAYS = 2;
 /** Raw provider payloads of sales movements are redacted after this many days. */
 const RAW_PAYLOAD_RETENTION_DAYS = 30;
+/** Finished automatic import jobs: their outcome is already on the integration and in the logs. */
+const AUTO_IMPORT_JOB_RETENTION_DAYS = 2;
+/** Other finished background jobs (fiscal emission, recovery, migrations). */
+const BACKGROUND_JOB_RETENTION_DAYS = 90;
 
 @Injectable()
 export class SalesImportRetentionService implements OnModuleInit {
   private readonly logger = new Logger("SalesImportRetention");
-  private totals = { compactedMovements: 0, deletedRuns: 0, redactedPayloads: 0, strippedRawCopies: 0 };
+  private totals = { compactedMovements: 0, deletedRuns: 0, redactedPayloads: 0, strippedRawCopies: 0, deletedJobs: 0 };
   private readonly batchSize: number;
   private readonly deadlineMs: number;
   private readonly ifoodRawPayloadRetentionDays: number;
@@ -88,7 +92,7 @@ export class SalesImportRetentionService implements OnModuleInit {
     let deleted = 0;
     let redacted = 0;
     let hasMore = false;
-    this.totals = { compactedMovements: 0, deletedRuns: 0, redactedPayloads: 0, strippedRawCopies: 0 };
+    this.totals = { compactedMovements: 0, deletedRuns: 0, redactedPayloads: 0, strippedRawCopies: 0, deletedJobs: 0 };
     do {
       const batch = await this.purgeBatch(now);
       deleted += batch.deleted;
@@ -114,7 +118,8 @@ export class SalesImportRetentionService implements OnModuleInit {
    *    again; they were already reconciled when the run was confirmed);
    * 2. automatic runs without new sales older than 2 days (days and movements cascade);
    * 3. raw provider payloads older than 30 days (amounts, statuses and links are kept);
-   * 4. the copy of the payload left inside `normalized_data` by older versions.
+   * 4. the copy of the payload left inside `normalized_data` by older versions;
+   * 5. finished background jobs: automatic import after 2 days, the others after 90 days.
    * Orders, sale identities and provider transaction states are never touched.
    */
   private async compactSalesImports(now: Date): Promise<{
@@ -122,6 +127,7 @@ export class SalesImportRetentionService implements OnModuleInit {
     deletedRuns: number;
     redactedPayloads: number;
     strippedRawCopies: number;
+    deletedJobs: number;
     hasMore: boolean;
   }> {
     const limit = SALES_IMPORT_BATCH;
@@ -173,14 +179,34 @@ export class SalesImportRetentionService implements OnModuleInit {
       WHERE id IN (
         SELECT id FROM provider_transaction_states WHERE normalized_data ? 'raw' LIMIT ${limit}
       )`;
+    // Finished background jobs (attempts cascade). The automatic import alone adds ~1,440 per day.
+    const autoImportJobCutoff = new Date(now.getTime() - AUTO_IMPORT_JOB_RETENTION_DAYS * 86_400_000);
+    const jobCutoff = new Date(now.getTime() - BACKGROUND_JOB_RETENTION_DAYS * 86_400_000);
+    const deletedJobs = await this.prisma.$executeRaw`
+      DELETE FROM background_jobs
+      WHERE id IN (
+        SELECT id FROM background_jobs
+        WHERE status IN ('SUCCEEDED', 'FAILED', 'CANCELLED')
+          AND (
+            (type = 'SALES_AUTO_IMPORT' AND updated_at < ${autoImportJobCutoff})
+            OR updated_at < ${jobCutoff}
+          )
+        LIMIT ${limit}
+      )`;
     return {
       compactedMovements,
       deletedRuns,
       redactedPayloads,
       strippedRawCopies: strippedMovements + strippedStates,
-      hasMore: [compactedMovements, deletedRuns, redactedPayloads, strippedMovements, strippedStates].some(
-        (count) => count === limit
-      ),
+      deletedJobs,
+      hasMore: [
+        compactedMovements,
+        deletedRuns,
+        redactedPayloads,
+        strippedMovements,
+        strippedStates,
+        deletedJobs,
+      ].some((count) => count === limit),
     };
   }
 
@@ -262,6 +288,7 @@ export class SalesImportRetentionService implements OnModuleInit {
     this.totals.deletedRuns += imports.deletedRuns;
     this.totals.redactedPayloads += imports.redactedPayloads;
     this.totals.strippedRawCopies += imports.strippedRawCopies;
+    this.totals.deletedJobs += imports.deletedJobs;
     return {
       deleted: runs + attempts + notifications + imports.compactedMovements + imports.deletedRuns,
       redacted: redactedSales + redactedEvents + redactedSettlements + imports.redactedPayloads,
