@@ -20,7 +20,8 @@ export class DreService {
   /**
    * DRE of one competence month: delivered-order snapshots of the month (store time zone) plus
    * the payables launched for that competence (or due in it, without competence), by DRE class.
-   * Orders with real payment values use gross - net as their sales fee; taxes stay estimated.
+   * Orders with real payment values use gross - net as their sales fee. Taxes are the payables of
+   * tax categories for the competence when there are any, otherwise the estimate by rate.
    */
   async getMonthlySummary(tenantId: string, competenceValue?: string, now = new Date()) {
     const competence = parseCompetence(competenceValue, now);
@@ -65,6 +66,7 @@ export class DreService {
       variableExpenses: sumOf(DreExpenseClass.VARIABLE_EXPENSE),
       fixedExpenses: sumOf(DreExpenseClass.FIXED_COST),
       plannedFixedCost: configuration.monthlyFixedCost,
+      actualTaxes: sumOf(DreExpenseClass.TAX),
     });
     const acquiredNetRevenue = snapshots.reduce(
       (total, snapshot) => total.add(snapshot.order.paymentNetAmount ?? snapshot.grossRevenue),
@@ -83,6 +85,8 @@ export class DreService {
       feesAndTaxes: toMoneyString(summary.feesAndTaxes),
       salesFees: toMoneyString(summary.salesFees),
       taxes: toMoneyString(summary.taxes),
+      taxSource: summary.taxSource,
+      estimatedTaxes: toMoneyString(summary.estimatedTaxes),
       taxRate: configuration.taxRate.toNumber(),
       realSalesFees: toMoneyString(fees.realSalesFees),
       estimatedSalesFees: toMoneyString(fees.estimatedSalesFees),

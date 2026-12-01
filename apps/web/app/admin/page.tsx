@@ -147,6 +147,7 @@ function emptyFinancialDashboard(): FinancialDashboardIndicators {
     cmv: "0.00",
     salesFees: "0.00",
     taxes: "0.00",
+    taxSource: "ESTIMATED",
     grossProfit: "0.00",
     contributionMarginRate: 0,
     variableExpenses: "0.00",
