@@ -185,7 +185,8 @@ describe("SalesImportRetentionService", () => {
         .mockResolvedValueOnce(30)
         .mockResolvedValueOnce(7)
         .mockResolvedValueOnce(40)
-        .mockResolvedValueOnce(5);
+        .mockResolvedValueOnce(5)
+        .mockResolvedValueOnce(900);
       const service = build(executeRaw);
       const logs: string[] = [];
       (service as unknown as { logger: { log: (m: string) => void } }).logger = { log: (m) => logs.push(m) };
@@ -194,7 +195,7 @@ describe("SalesImportRetentionService", () => {
       const deleted = await service.purgeExpired(now);
 
       expect(deleted).toBe(150);
-      const [compact, runs, redact, stripMovements, stripStates] = executeRaw.mock.calls;
+      const [compact, runs, redact, stripMovements, stripStates, jobs] = executeRaw.mock.calls;
       expect(sqlOf(compact)).toContain("DELETE FROM external_sales_movements");
       expect(sqlOf(compact)).toContain("m.status = 'DUPLICATE'");
       expect(sqlOf(compact)).toContain(`r."trigger" = 'AUTOMATIC'`);
@@ -210,12 +211,19 @@ describe("SalesImportRetentionService", () => {
       expect(sqlOf(stripMovements)).toContain("provider <> 'IFOOD' OR created_at < ?");
       expect(sqlOf(stripStates)).toContain("UPDATE provider_transaction_states SET normalized_data = normalized_data - 'raw'");
       for (const call of [stripMovements, stripStates]) expect(sqlOf(call)).not.toMatch(/DELETE|raw_payload/);
+      // Only finished jobs: automatic import after 2 days, everything else after 90.
+      expect(sqlOf(jobs)).toContain("DELETE FROM background_jobs");
+      expect(sqlOf(jobs)).toContain("status IN ('SUCCEEDED', 'FAILED', 'CANCELLED')");
+      expect(sqlOf(jobs)).toContain("type = 'SALES_AUTO_IMPORT' AND updated_at < ?");
+      expect(jobs[1]).toEqual(new Date("2026-11-18T05:00:00.000Z"));
+      expect(jobs[2]).toEqual(new Date("2026-08-22T05:00:00.000Z"));
       expect(JSON.parse(logs[0])).toMatchObject({
         event: "sales.retention.completed",
         compactedMovements: 120,
         deletedRuns: 30,
         redactedPayloads: 7,
         strippedRawCopies: 45,
+        deletedJobs: 900,
         hasMore: false,
       });
     });
