@@ -3,6 +3,7 @@ import { DreExpenseClass } from "@prisma/client";
 export const DRE_EXPENSE_CLASS_LABELS: Record<DreExpenseClass, string> = {
   FIXED_COST: "Custo fixo",
   VARIABLE_EXPENSE: "Despesa variavel",
+  TAX: "Imposto",
   EXCLUDED: "Fora do DRE",
 };
 
@@ -10,6 +11,8 @@ export const DRE_EXPENSE_CLASS_LABELS: Record<DreExpenseClass, string> = {
  * Keyword lists of the initial classification. Keep in sync with the backfill of migration
  * 20261003090000_dre_expense_class.
  */
+/** Taxes on sales (guias): replace the estimated taxes of the competence in the DRE. */
+const TAX_PATTERN = /(imposto|tributo|simples nacional|\bdas\b)/;
 const EXCLUDED_PATTERN =
   /(insumo|mercadoria|materia prima|materia-prima|taxa|equipamento|investimento|emprestimo|financiamento|retirada|distribuicao)/;
 const FIXED_PATTERN =
@@ -21,6 +24,7 @@ export function suggestDreClass(name: string): DreExpenseClass {
     .normalize("NFD")
     .replace(/[̀-ͯ]/g, "")
     .toLowerCase();
+  if (TAX_PATTERN.test(normalized)) return DreExpenseClass.TAX;
   if (EXCLUDED_PATTERN.test(normalized)) return DreExpenseClass.EXCLUDED;
   if (FIXED_PATTERN.test(normalized)) return DreExpenseClass.FIXED_COST;
   return DreExpenseClass.VARIABLE_EXPENSE;

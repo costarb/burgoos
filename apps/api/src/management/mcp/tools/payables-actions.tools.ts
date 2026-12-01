@@ -15,6 +15,7 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const DRE_CLASSES = [
   DreExpenseClass.FIXED_COST,
   DreExpenseClass.VARIABLE_EXPENSE,
+  DreExpenseClass.TAX,
   DreExpenseClass.EXCLUDED,
 ] as const;
 

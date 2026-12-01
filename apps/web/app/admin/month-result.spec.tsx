@@ -13,6 +13,7 @@ const indicators: FinancialDashboardIndicators = {
   cmv: "4410.00",
   salesFees: "1050.00",
   taxes: "420.00",
+  taxSource: "ESTIMATED",
   grossProfit: "8820.00",
   contributionMarginRate: 0.6,
   variableExpenses: "500.00",

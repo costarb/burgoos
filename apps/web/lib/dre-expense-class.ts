@@ -12,6 +12,12 @@ export const DRE_CLASS_OPTIONS: Array<{ value: DreExpenseClass; label: string; d
     description: "Entra em Despesas variaveis no DRE (prestadores pontuais, marketing, manutencao).",
   },
   {
+    value: "TAX",
+    label: "Imposto",
+    description:
+      "Entra em Impostos no DRE (guia do Simples, DAS). Com imposto lancado na competencia, a estimativa pela aliquota deixa de ser usada.",
+  },
+  {
     value: "EXCLUDED",
     label: "Fora do DRE",
     description: "Nao entra no DRE: insumos (ja no CMV), taxas dos pedidos ou investimentos.",
@@ -25,5 +31,6 @@ export function dreClassLabel(value: DreExpenseClass): string {
 export const DRE_CLASS_BADGE: Record<DreExpenseClass, string> = {
   FIXED_COST: "bg-indigo-100 text-indigo-800",
   VARIABLE_EXPENSE: "bg-sky-100 text-sky-800",
+  TAX: "bg-amber-100 text-amber-800",
   EXCLUDED: "bg-slate-200 text-slate-700",
 };

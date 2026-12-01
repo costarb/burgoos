@@ -332,6 +332,7 @@ enum CashMovementType {
 enum DreExpenseClass {
   FIXED_COST
   VARIABLE_EXPENSE
+  TAX
   EXCLUDED
 }
 

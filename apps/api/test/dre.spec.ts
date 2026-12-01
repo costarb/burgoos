@@ -3,6 +3,49 @@ import { describe, expect, it } from "vitest";
 import { applyRealOrderFees, calculateDreSummary } from "../src/management/reports/dre-calculator";
 
 describe("DRE summary calculation", () => {
+  describe("taxes", () => {
+    // November 2026 in production: R$ 48,672.00 of sales, R$ 823.77 of real fees, 6% estimate.
+    const november = () => ({
+      grossRevenue: decimal("48672.00"),
+      discount: decimal("0.00"),
+      netRevenue: decimal("48672.00"),
+      cmv: decimal("0.00"),
+      platformFee: decimal("0.00"),
+      taxAmount: decimal("2920.32"),
+      paymentFee: decimal("823.77"),
+      grossProfit: decimal("44927.91"),
+    });
+
+    it("keeps the estimate by rate while no tax payable was launched for the competence", () => {
+      const result = calculateDreSummary({
+        snapshots: [november()],
+        variableExpenses: decimal("38319.47"),
+        fixedExpenses: decimal("4267.46"),
+      });
+      expect(result.taxSource).toBe("ESTIMATED");
+      expect(result.taxes.toFixed(2)).toBe("2920.32");
+      expect(result.estimatedTaxes.toFixed(2)).toBe("2920.32");
+      expect(result.grossProfit.toFixed(2)).toBe("44927.91");
+      expect(result.estimatedNetProfit.toFixed(2)).toBe("2340.98");
+    });
+
+    it("uses the tax payables of the competence instead of the estimate, never both", () => {
+      const result = calculateDreSummary({
+        snapshots: [november()],
+        variableExpenses: decimal("38319.47"),
+        fixedExpenses: decimal("4267.46"),
+        actualTaxes: decimal("2500.00"),
+      });
+      expect(result.taxSource).toBe("REAL");
+      expect(result.taxes.toFixed(2)).toBe("2500.00");
+      expect(result.estimatedTaxes.toFixed(2)).toBe("2920.32");
+      expect(result.feesAndTaxes.toFixed(2)).toBe("3323.77");
+      expect(result.grossProfit.toFixed(2)).toBe("45348.23");
+      // Net revenue received (47,848.23) minus every payable of the month (45,086.93).
+      expect(result.estimatedNetProfit.toFixed(2)).toBe("2761.30");
+    });
+  });
+
   it("summarizes period revenue, CMV, fees and fixed expenses", () => {
     const result = calculateDreSummary({
       fixedExpenses: decimal("1000.00"),
