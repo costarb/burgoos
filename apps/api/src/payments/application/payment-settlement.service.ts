@@ -41,6 +41,26 @@ export class PaymentSettlementService {
           amount: charge.amount,
         },
       });
+      if (charge.orderId) {
+        // The cash flow puts the receipt in the account of the order's institution: without it the
+        // sale lands in "Nao alocado". An institution already chosen on the order is kept.
+        const institution = await tx.paymentInstitutionConfiguration.findUnique({
+          where: {
+            tenantId_paymentInstitution: {
+              tenantId: charge.tenantId,
+              paymentInstitution: charge.institution,
+            },
+          },
+          select: { id: true },
+        });
+        await tx.order.updateMany({
+          where: { id: charge.orderId, paymentInstitution: null },
+          data: {
+            paymentInstitution: charge.institution,
+            paymentInstitutionId: institution?.id ?? null,
+          },
+        });
+      }
       return charge;
     });
     if (!settled) return;

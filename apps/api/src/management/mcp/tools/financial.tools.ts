@@ -39,7 +39,7 @@ export class FinancialTools {
         area: McpDataArea.FINANCIAL,
         title: "DRE da competencia",
         description:
-          "DRE (Demonstracao do Resultado) de um mes de competencia: receita bruta, descontos, receita liquida, CMV, taxas de plataforma e pagamento (reais = bruto - liquido quando o pedido traz esses valores, senao estimadas), impostos (estimados pela aliquota configurada), margem de contribuicao, despesas variaveis e custos fixos lancados em contas a pagar para a competencia, resultado liquido, margem liquida, ponto de equilibrio, custo fixo previsto (referencia) e despesas por categoria. Mesmos numeros da tela DRE. Sem mes, usa o mes corrente.",
+          "DRE (Demonstracao do Resultado) de um mes de competencia: receita bruta, descontos, receita liquida, CMV, taxas de plataforma e pagamento (reais = bruto - liquido quando o pedido traz esses valores, senao estimadas), impostos (as contas de categorias de imposto lancadas para a competencia; sem elas, estimados pela aliquota configurada), margem de contribuicao, despesas variaveis e custos fixos lancados em contas a pagar para a competencia, resultado liquido, margem liquida, ponto de equilibrio, custo fixo previsto (referencia) e despesas por categoria. Mesmos numeros da tela DRE. Sem mes, usa o mes corrente.",
         inputSchema: {
           mesCompetencia: z
             .string()
@@ -85,7 +85,8 @@ export class FinancialTools {
             receitaLiquidaReais: reais(indicators.netRevenue),
             cmvReais: reais(indicators.cmv),
             taxasVendaReais: reais(indicators.salesFees),
-            impostosEstimadosReais: reais(indicators.taxes),
+            impostosReais: reais(indicators.taxes),
+            origemImpostos: indicators.taxSource === "REAL" ? "LANCADOS" : "ESTIMADOS",
             lucroBrutoReais: reais(indicators.grossProfit),
             margemContribuicaoPercentual: percentual(indicators.contributionMarginRate),
             despesasVariaveisReais: reais(indicators.variableExpenses),
@@ -130,7 +131,9 @@ export function mapDre(
       estimadasReais: reais(summary.estimatedSalesFees),
       pedidosComTaxaEstimada: summary.estimatedFeeOrderCount,
     },
-    impostosEstimadosReais: reais(summary.taxes),
+    impostosReais: reais(summary.taxes),
+    origemImpostos: summary.taxSource === "REAL" ? "LANCADOS" : "ESTIMADOS",
+    impostosEstimadosReais: reais(summary.estimatedTaxes),
     aliquotaImpostoPercentual: percentual(summary.taxRate),
     lucroBrutoReais: reais(summary.grossProfit),
     margemContribuicaoPercentual: percentual(summary.contributionMarginRate),

@@ -1047,7 +1047,10 @@ export interface StockMovementInput {
   reason?: string;
 }
 
-export type DreExpenseClass = "FIXED_COST" | "VARIABLE_EXPENSE" | "EXCLUDED";
+export type DreExpenseClass = "FIXED_COST" | "VARIABLE_EXPENSE" | "TAX" | "EXCLUDED";
+
+/** REAL: payables of tax categories launched for the competence; ESTIMATED: by the tax rate. */
+export type DreTaxSource = "REAL" | "ESTIMATED";
 
 export interface FinancialDreCategoryExpense {
   categoryId: string;
@@ -1070,8 +1073,11 @@ export interface FinancialDreSummary {
   feesAndTaxes: string;
   /** Platform + payment fees: real (gross - net) when the order has it, otherwise estimated. */
   salesFees: string;
-  /** Always estimated by the configured tax rate. */
+  /** Payables of tax categories for the competence when there are any, otherwise the estimate. */
   taxes: string;
+  taxSource: DreTaxSource;
+  /** Estimate by the configured tax rate (reference when taxes are real). */
+  estimatedTaxes: string;
   taxRate: number;
   realSalesFees: string;
   estimatedSalesFees: string;
@@ -1099,6 +1105,7 @@ export interface FinancialDashboardIndicators {
   cmv: string;
   salesFees: string;
   taxes: string;
+  taxSource: DreTaxSource;
   grossProfit: string;
   contributionMarginRate: number;
   variableExpenses: string;

@@ -81,17 +81,24 @@ export function applyRealOrderFees(snapshots: DreOrderSnapshotInput[]) {
   };
 }
 
+export type DreTaxSource = "REAL" | "ESTIMATED";
+
 /**
  * Monthly DRE: sales lines come from the delivered-order snapshots; variable expenses and fixed
  * costs are the payables launched for the competence. The planned fixed cost is reference only.
+ *
+ * Taxes: when payables of tax categories were launched for the competence (`actualTaxes`), they
+ * are the taxes of the month and the estimate by rate is dropped, so the same tax is never counted
+ * twice. Without them, the estimate (snapshot taxAmount) stays.
  */
 export function calculateDreSummary(input: {
   snapshots: DreSnapshotInput[];
   variableExpenses?: Prisma.Decimal;
   fixedExpenses: Prisma.Decimal;
   plannedFixedCost?: Prisma.Decimal;
+  actualTaxes?: Prisma.Decimal;
 }) {
-  const totals = input.snapshots.reduce(
+  const snapshotTotals = input.snapshots.reduce(
     (current, snapshot) => ({
       grossRevenue: current.grossRevenue.add(snapshot.grossRevenue),
       discounts: current.discounts.add(snapshot.discount),
@@ -116,6 +123,17 @@ export function calculateDreSummary(input: {
       grossProfit: ZERO,
     }
   );
+  const estimatedTaxes = snapshotTotals.taxes;
+  const actualTaxes = input.actualTaxes ?? ZERO;
+  const taxSource: DreTaxSource = actualTaxes.gt(0) ? "REAL" : "ESTIMATED";
+  const taxes = taxSource === "REAL" ? actualTaxes : estimatedTaxes;
+  // Snapshot gross profit already subtracts the estimate: swap it for the taxes in use.
+  const totals = {
+    ...snapshotTotals,
+    taxes,
+    feesAndTaxes: snapshotTotals.salesFees.add(taxes),
+    grossProfit: snapshotTotals.grossProfit.add(estimatedTaxes).sub(taxes),
+  };
   const variableExpenses = input.variableExpenses ?? ZERO;
   const fixedExpenses = input.fixedExpenses;
   const plannedFixedCost = input.plannedFixedCost ?? ZERO;
@@ -133,6 +151,8 @@ export function calculateDreSummary(input: {
 
   return {
     ...totals,
+    estimatedTaxes,
+    taxSource,
     variableExpenses,
     fixedExpenses,
     estimatedNetProfit,

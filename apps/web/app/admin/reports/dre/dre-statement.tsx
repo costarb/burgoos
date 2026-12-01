@@ -163,11 +163,22 @@ export function DreStatement({ summary }: { summary: FinancialDreSummary }) {
           sign="-"
           value={summary.salesFees}
         />
-        <StatementLine
-          label={`Impostos (estimados ${formatPercent(summary.taxRate)})`}
-          sign="-"
-          value={summary.taxes}
-        />
+        {summary.taxSource === "REAL" ? (
+          <StatementLine
+            categories={byClass("TAX")}
+            competence={summary.competence}
+            hint={`estimativa ${formatPercent(summary.taxRate)}: ${formatMoney(summary.estimatedTaxes)}`}
+            label="Impostos (lancados)"
+            sign="-"
+            value={summary.taxes}
+          />
+        ) : (
+          <StatementLine
+            label={`Impostos (estimados ${formatPercent(summary.taxRate)})`}
+            sign="-"
+            value={summary.taxes}
+          />
+        )}
         <StatementLine
           hint={formatPercent(summary.contributionMarginRate)}
           label="Margem de contribuicao"

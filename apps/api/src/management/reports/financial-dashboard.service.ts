@@ -50,6 +50,7 @@ export class FinancialDashboardService {
       cmv: dre.cmv,
       salesFees: dre.salesFees,
       taxes: dre.taxes,
+      taxSource: dre.taxSource,
       grossProfit: dre.grossProfit,
       contributionMarginRate: dre.contributionMarginRate,
       variableExpenses: dre.variableExpenses,

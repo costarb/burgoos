@@ -14,7 +14,11 @@ export function MonthResult({ indicators }: { indicators: FinancialDashboardIndi
     { sign: "+", label: "Receita liquida", value: indicators.netRevenue },
     { sign: "-", label: "CMV", value: indicators.cmv },
     { sign: "-", label: "Taxas de plataforma e pagamento", value: indicators.salesFees },
-    { sign: "-", label: "Impostos (estimados)", value: indicators.taxes },
+    {
+      sign: "-",
+      label: indicators.taxSource === "REAL" ? "Impostos (lancados)" : "Impostos (estimados)",
+      value: indicators.taxes,
+    },
     {
       sign: "=",
       label: "Margem de contribuicao",

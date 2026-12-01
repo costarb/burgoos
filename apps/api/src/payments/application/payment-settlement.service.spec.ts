@@ -17,6 +17,8 @@ function setup() {
     paymentCharge: { findUnique: vi.fn(async () => charge) },
     payment: { create: vi.fn(async ({ data }) => ({ id: "payment-1", ...data })) },
     paymentAllocation: { create: vi.fn(async () => ({})) },
+    paymentInstitutionConfiguration: { findUnique: vi.fn(async () => ({ id: "inst-mp" })) },
+    order: { updateMany: vi.fn(async () => ({ count: 1 })) },
   };
   const prisma = { $transaction: vi.fn(async (run: (client: typeof tx) => unknown) => run(tx)) };
   const fiscalTrigger = { requestForOrder: vi.fn(async () => undefined), requestAutomatic: vi.fn() };
@@ -45,6 +47,19 @@ describe("PaymentSettlementService", () => {
       data: expect.objectContaining({ method: "CREDIT_CARD", providerPaymentId: "PAY-1" }),
     });
     expect(fiscalTrigger.requestForOrder).toHaveBeenCalledWith("tenant-1", "order-1");
+  });
+
+  it("puts the order in the Mercado Pago account of the cash flow, keeping an institution already chosen", async () => {
+    const { service, tx } = setup();
+    await service.settleApproved("charge-1", mapped("DEBIT_CARD"));
+    expect(tx.paymentInstitutionConfiguration.findUnique).toHaveBeenCalledWith({
+      where: { tenantId_paymentInstitution: { tenantId: "tenant-1", paymentInstitution: "MERCADO_PAGO" } },
+      select: { id: true },
+    });
+    expect(tx.order.updateMany).toHaveBeenCalledWith({
+      where: { id: "order-1", paymentInstitution: null },
+      data: { paymentInstitution: "MERCADO_PAGO", paymentInstitutionId: "inst-mp" },
+    });
   });
 
   it("keeps the requested method when Mercado Pago does not report one", async () => {

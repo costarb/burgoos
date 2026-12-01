@@ -18,6 +18,8 @@ const summary: FinancialDreSummary = {
   feesAndTaxes: "1470.00",
   salesFees: "1050.00",
   taxes: "420.00",
+  taxSource: "ESTIMATED",
+  estimatedTaxes: "420.00",
   taxRate: 0.06,
   realSalesFees: "900.00",
   estimatedSalesFees: "150.00",
@@ -57,6 +59,23 @@ function render(value: FinancialDreSummary) {
 }
 
 describe("DreStatement", () => {
+  it("shows the launched taxes with the estimate as reference when the month has tax payables", () => {
+    const html = render({
+      ...summary,
+      taxes: "380.00",
+      taxSource: "REAL",
+      expensesByCategory: [
+        ...summary.expensesByCategory,
+        { categoryId: "cat-tax", categoryName: "Impostos", dreClass: "TAX", amount: "380.00", count: 1 },
+      ],
+    });
+
+    expect(html).toContain("Impostos (lancados)");
+    expect(html).toContain("estimativa 6%: R$ 420,00");
+    expect(html).not.toContain("Impostos (estimados 6%)");
+    expect(html).toContain("Impostos");
+  });
+
   it("shows the competence lines, margins and the planned fixed cost as reference", () => {
     const html = render(summary);
 
