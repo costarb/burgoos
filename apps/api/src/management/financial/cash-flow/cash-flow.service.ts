@@ -3,7 +3,12 @@ import { CashMovementType, OrderStatus, Prisma } from "@prisma/client";
 import { PrismaService } from "../../../platform/database/prisma.service";
 import { toMoneyString } from "../money";
 import { calculateRemainingAmount } from "../accounts-payable/payable-rules";
-import { mapOrderReceipts } from "./order-receipt-source";
+import { InstitutionAccountMap, mapOrderReceipts, OrderReceiptEntry } from "./order-receipt-source";
+
+/** Realized events listed one by one in the position; older ones are summed per account. */
+const LEDGER_DETAIL_DAYS = 31;
+/** Orders read per query when building the position. */
+const ORDER_PAGE_SIZE = 1000;
 
 interface LedgerAccumulatorEntry {
   sourceType: "OPENING_BALANCE" | "ORDER_RECEIPT" | "PAYABLE_PAYMENT" | "CASH_MOVEMENT";
@@ -50,45 +55,62 @@ export class CashFlowService {
     }));
   }
 
+  /**
+   * Balance up to `asOf` and projection up to `projectionEnd`.
+   *
+   * The balance needs every realized event since the store opened, but only the recent ones are
+   * listed: events dated before `ledgerFrom` (default: 31 days before `asOf`) are summed into one
+   * "saldo anterior" entry per account. Orders are read in pages and each page goes through the same
+   * receipt rules (`mapOrderReceipts`), so the whole order history is never held in memory and no
+   * business rule moves to the database.
+   */
   async getPosition(
     tenantId: string,
     asOf: Date,
     projectionEnd: Date,
-    financialAccountIds: string[] | string = []
+    financialAccountIds: string[] | string = [],
+    options: { ledgerFrom?: Date } = {}
   ) {
     const requestedAccountIds = Array.isArray(financialAccountIds)
       ? financialAccountIds
       : [financialAccountIds];
     const selectedAccountIds = [...new Set(requestedAccountIds.filter(Boolean))];
     const hasAccountFilter = selectedAccountIds.length > 0;
-    const [accounts, orders, payables, payments, movements] = await Promise.all([
-      this.prisma.financialAccount.findMany({
-        where: { tenantId, ...(hasAccountFilter ? { id: { in: selectedAccountIds } } : {}) },
-        orderBy: { name: "asc" },
-      }),
-      this.prisma.order.findMany({
-        where: {
-          tenantId,
-          status: OrderStatus.DELIVERED,
-          deletedAt: null,
-          OR: [
-            { paymentReleaseExpectedAt: null },
-            { paymentReleaseExpectedAt: { lte: projectionEnd } },
-          ],
-        },
-        select: {
-          id: true,
-          status: true,
-          customerName: true,
-          total: true,
-          paymentInstitution: true,
-          paymentInstitutionId: true,
-          paymentGrossAmount: true,
-          paymentNetAmount: true,
-          paymentReleaseExpectedAt: true,
-          createdAt: true,
-          deletedAt: true,
-        },
+    const ledgerFromKey = toDateOnly(
+      options.ledgerFrom ?? new Date(asOf.getTime() - LEDGER_DETAIL_DAYS * 86_400_000)
+    );
+    const carried = new Map<string | null, Prisma.Decimal>();
+    const carry = (accountId: string | null, amount: Prisma.Decimal) =>
+      carried.set(accountId, (carried.get(accountId) ?? new Prisma.Decimal(0)).plus(amount));
+    const accounts = await this.prisma.financialAccount.findMany({
+      where: { tenantId, ...(hasAccountFilter ? { id: { in: selectedAccountIds } } : {}) },
+      orderBy: { name: "asc" },
+    });
+    const accountMap = {
+      byInstitutionId: new Map(
+        accounts
+          .filter((account) => account.paymentInstitutionId)
+          .map((account) => [account.paymentInstitutionId!, account.id])
+      ),
+      byLegacyInstitution: new Map(
+        accounts
+          .filter((account) => account.paymentInstitution)
+          .map((account) => [account.paymentInstitution!, account.id])
+      ),
+    };
+    const accountNames = new Map(accounts.map((account) => [account.id, account.name]));
+    const [orderReceipts, payables, payments, movements] = await Promise.all([
+      this.loadOrderReceipts(tenantId, asOf, projectionEnd, accountMap, (receipt) => {
+        if (
+          hasAccountFilter &&
+          !(receipt.financialAccountId && selectedAccountIds.includes(receipt.financialAccountId))
+        )
+          return false;
+        if (receipt.realizationStatus === "REALIZED" && toDateOnly(receipt.occurredAt) < ledgerFromKey) {
+          carry(receipt.financialAccountId, receipt.amount);
+          return false;
+        }
+        return true;
       }),
       this.prisma.payable.findMany({
         where: {
@@ -135,32 +157,13 @@ export class CashFlowService {
       }),
     ]);
 
-    const accountMap = {
-      byInstitutionId: new Map(
-        accounts
-          .filter((account) => account.paymentInstitutionId)
-          .map((account) => [account.paymentInstitutionId!, account.id])
-      ),
-      byLegacyInstitution: new Map(
-        accounts
-          .filter((account) => account.paymentInstitution)
-          .map((account) => [account.paymentInstitution!, account.id])
-      ),
-    };
-    const accountNames = new Map(accounts.map((account) => [account.id, account.name]));
-    const orderReceipts = mapOrderReceipts(orders, accountMap, asOf).filter(
-      (receipt) =>
-        !hasAccountFilter ||
-        (receipt.financialAccountId !== null &&
-          selectedAccountIds.includes(receipt.financialAccountId))
-    );
     const movementEntries = movementLedgerEntries(movements).filter(
       (entry) =>
         !hasAccountFilter ||
         (entry.financialAccountId !== null && selectedAccountIds.includes(entry.financialAccountId))
     );
 
-    const ledger = [
+    const realized = [
       ...accounts.map(
         (account): LedgerAccumulatorEntry => ({
           sourceType: "OPENING_BALANCE",
@@ -203,9 +206,16 @@ export class CashFlowService {
         })
       ),
       ...movementEntries,
-    ]
-      .filter((entry) => entry.occurredAt <= asOf)
-      .sort((left, right) => left.occurredAt.getTime() - right.occurredAt.getTime());
+    ].filter((entry) => {
+      if (entry.occurredAt > asOf) return false;
+      if (toDateOnly(entry.occurredAt) >= ledgerFromKey) return true;
+      carry(entry.financialAccountId, entry.inflowAmount.minus(entry.outflowAmount));
+      return false;
+    });
+    const ledger = [
+      ...carriedBalanceEntries(carried, ledgerFromKey, accountNames),
+      ...realized,
+    ].sort((left, right) => left.occurredAt.getTime() - right.occurredAt.getTime());
 
     const projection = [
       ...orderReceipts
@@ -283,6 +293,56 @@ export class CashFlowService {
     };
   }
 
+  /**
+   * Delivered orders mapped to receipts by `mapOrderReceipts`, read in pages so the whole history is
+   * never loaded at once. `keep` decides, per receipt, whether it is returned (it may sum the
+   * receipt into a carried balance instead).
+   */
+  private async loadOrderReceipts(
+    tenantId: string,
+    asOf: Date,
+    projectionEnd: Date,
+    accountMap: InstitutionAccountMap,
+    keep: (receipt: OrderReceiptEntry) => boolean
+  ): Promise<OrderReceiptEntry[]> {
+    const kept: OrderReceiptEntry[] = [];
+    let cursor: string | undefined;
+    for (;;) {
+      const page = await this.prisma.order.findMany({
+        where: {
+          tenantId,
+          status: OrderStatus.DELIVERED,
+          deletedAt: null,
+          OR: [
+            { paymentReleaseExpectedAt: null },
+            { paymentReleaseExpectedAt: { lte: projectionEnd } },
+          ],
+          ...(cursor ? { id: { gt: cursor } } : {}),
+        },
+        select: {
+          id: true,
+          status: true,
+          customerName: true,
+          total: true,
+          paymentInstitution: true,
+          paymentInstitutionId: true,
+          paymentGrossAmount: true,
+          paymentNetAmount: true,
+          paymentReleaseExpectedAt: true,
+          createdAt: true,
+          deletedAt: true,
+        },
+        orderBy: { id: "asc" },
+        take: ORDER_PAGE_SIZE,
+      });
+      for (const receipt of mapOrderReceipts(page, accountMap, asOf)) {
+        if (keep(receipt)) kept.push(receipt);
+      }
+      if (page.length < ORDER_PAGE_SIZE) return kept;
+      cursor = page[page.length - 1].id;
+    }
+  }
+
   async getStatement(
     tenantId: string,
     start: Date,
@@ -296,7 +356,10 @@ export class CashFlowService {
         )
       ),
     ];
-    const position = await this.getPosition(tenantId, end, end, selectedAccountIds);
+    // Everything before the period only matters as the opening balance.
+    const position = await this.getPosition(tenantId, end, end, selectedAccountIds, {
+      ledgerFrom: start,
+    });
     const startKey = toDateOnly(start);
     const endKey = toDateOnly(end);
     const priorEntries = position.ledger.filter((entry) => entry.occurredAt < startKey);
@@ -560,6 +623,32 @@ function formatAccountBalances(
   }
 
   return balances;
+}
+
+/**
+ * One entry per account with the sum of the realized events before `fromKey` (opening balance
+ * included). It is dated just before that day, so it sorts first and statements see it as prior.
+ */
+function carriedBalanceEntries(
+  carried: Map<string | null, Prisma.Decimal>,
+  fromKey: string,
+  accountNames: Map<string, string>
+): LedgerAccumulatorEntry[] {
+  const occurredAt = new Date(Date.parse(`${fromKey}T00:00:00.000Z`) - 1);
+  const [year, month, day] = fromKey.split("-");
+  return [...carried.entries()]
+    .filter(([, amount]) => !amount.isZero())
+    .map(([accountId, amount]) => ({
+      sourceType: "OPENING_BALANCE" as const,
+      sourceId: `carried:${accountId ?? "unallocated"}`,
+      financialAccountId: accountId,
+      financialAccountName: accountNameFor(accountId, accountNames),
+      occurredAt,
+      description: `Saldo anterior a ${day}/${month}/${year}`,
+      inflowAmount: amount.isNegative() ? new Prisma.Decimal(0) : amount,
+      outflowAmount: amount.isNegative() ? amount.negated() : new Prisma.Decimal(0),
+      realizationStatus: "REALIZED" as const,
+    }));
 }
 
 function accountNameFor(accountId: string | null, accountNames: Map<string, string>): string {
