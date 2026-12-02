@@ -17,6 +17,13 @@ export interface FiscalXmlExportQuery {
   environment?: FiscalEnvironment;
 }
 
+/** Shared by the request (immediate feedback) and the background build. */
+export function assertExportPeriod(query: FiscalXmlExportQuery): void {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(query.from) || !/^\d{4}-\d{2}-\d{2}$/.test(query.to) || query.from > query.to) {
+    throw new UnprocessableEntityException({ code: "INVALID_PERIOD", message: "Informe um periodo valido" });
+  }
+}
+
 /**
  * ZIP for the accountant: `autorizadas/` (valid notes), `canceladas/` (authorization + cancellation
  * event) and `resumo.csv`. Production only by default; homologation notes never mix with real ones.
@@ -31,9 +38,7 @@ export class FiscalXmlExportService {
   ) {}
 
   async build(tenantId: string, query: FiscalXmlExportQuery): Promise<{ fileName: string; content: Buffer; count: number }> {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(query.from) || !/^\d{4}-\d{2}-\d{2}$/.test(query.to) || query.from > query.to) {
-      throw new UnprocessableEntityException({ code: "INVALID_PERIOD", message: "Informe um periodo valido" });
-    }
+    assertExportPeriod(query);
     const environment = query.environment ?? "PRODUCTION";
     const where: Prisma.FiscalDocumentWhereInput = {
       tenantId,

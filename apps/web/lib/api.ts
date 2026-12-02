@@ -2909,6 +2909,14 @@ export async function requestFiscalFileRecovery(token: string): Promise<{ jobId:
   return fetchAdmin(token, "/api/admin/fiscal/files/recovery", { method: "POST" });
 }
 
+/** Queues the accountant ZIP; the download link arrives in the notifications. */
+export async function requestFiscalXmlExport(
+  token: string,
+  payload: { from: string; to: string; environment: "PRODUCTION" | "HOMOLOGATION" }
+): Promise<{ id: string; status: string; created: boolean }> {
+  return fetchAdmin(token, "/api/admin/fiscal/exports/xml", { method: "POST", body: JSON.stringify(payload) });
+}
+
 export async function reviewFiscalTaxDivergence(token: string, id: string): Promise<FiscalDocumentDetail> {
   return fetchAdmin<FiscalDocumentDetail>(token, `/api/admin/fiscal/documents/${id}/tax-divergence/review`, { method: "POST" });
 }

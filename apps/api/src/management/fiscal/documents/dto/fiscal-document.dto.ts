@@ -98,3 +98,16 @@ export class FiscalCancelDto {
   @MaxLength(255)
   reason!: string;
 }
+
+/** Period of the accountant ZIP (sale dates, São Paulo time). */
+export class FiscalXmlExportDto {
+  @IsString()
+  from!: string;
+
+  @IsString()
+  to!: string;
+
+  @IsOptional()
+  @IsIn(["PRODUCTION", "HOMOLOGATION"])
+  environment?: "PRODUCTION" | "HOMOLOGATION";
+}
