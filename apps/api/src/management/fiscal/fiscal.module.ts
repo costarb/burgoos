@@ -25,6 +25,7 @@ import { FiscalSyncService } from "./documents/fiscal-sync.service";
 import { FiscalFileRecoveryService } from "./documents/fiscal-file-recovery.service";
 import { FiscalTriggerService } from "./documents/fiscal-trigger.service";
 import { FiscalXmlExportService } from "./documents/fiscal-xml-export.service";
+import { FiscalXmlExportJobService } from "./documents/fiscal-xml-export-job.service";
 import { FiscalProfileController } from "./profiles/fiscal-profile.controller";
 import { FiscalProfileResolver } from "./profiles/fiscal-profile-resolver";
 import { FiscalProfileService } from "./profiles/fiscal-profile.service";
@@ -70,6 +71,7 @@ import { FiscalProviderRegistry } from "./providers/fiscal-provider.registry";
     FiscalDocumentsService,
     FiscalOrderGuardService,
     FiscalXmlExportService,
+    FiscalXmlExportJobService,
     BlingOAuthService,
     BlingClient,
     BlingFiscalProviderAdapter,

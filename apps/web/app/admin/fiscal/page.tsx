@@ -26,6 +26,7 @@ import {
   startBlingAuthorizationAction,
   syncFiscalDocumentAction,
   reviewFiscalTaxDivergenceAction,
+  requestFiscalXmlExportAction,
   recoverFiscalFilesAction,
 } from "./actions";
 import { FiscalClient, type FiscalTab } from "./fiscal-client";
@@ -76,6 +77,7 @@ export default async function FiscalPage({ searchParams }: { searchParams?: Reco
         cancel: cancelFiscalDocumentAction,
         sync: syncFiscalDocumentAction,
         reviewTaxDivergence: reviewFiscalTaxDivergenceAction,
+        exportXml: requestFiscalXmlExportAction,
       }}
       documents={documents}
       initialTab={initialTab}

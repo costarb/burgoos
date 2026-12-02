@@ -20,13 +20,13 @@ import { AuthUser } from "../../../platform/auth/auth.types";
 import { CurrentUser } from "../../../platform/auth/current-user.decorator";
 import { JwtAuthGuard } from "../../../platform/auth/jwt-auth.guard";
 import { FISCAL_PERMISSIONS } from "../fiscal-permissions";
-import { FiscalCancelDto, FiscalDocumentQueryDto, FiscalEmissionDto, FiscalReprocessDto } from "./dto/fiscal-document.dto";
+import { FiscalCancelDto, FiscalDocumentQueryDto, FiscalEmissionDto, FiscalReprocessDto, FiscalXmlExportDto } from "./dto/fiscal-document.dto";
 import { FiscalCancellationService } from "./fiscal-cancellation.service";
 import { FiscalDocumentsService } from "./fiscal-documents.service";
 import { FiscalEmissionService } from "./fiscal-emission.service";
 import { FiscalSyncService } from "./fiscal-sync.service";
 import { FiscalFileRecoveryService } from "./fiscal-file-recovery.service";
-import { FiscalXmlExportService } from "./fiscal-xml-export.service";
+import { FiscalXmlExportJobService } from "./fiscal-xml-export-job.service";
 
 @ApiTags("admin fiscal")
 @ApiBearerAuth()
@@ -39,7 +39,7 @@ export class FiscalDocumentsController {
     @Inject(FiscalEmissionService) private readonly emissions: FiscalEmissionService,
     @Inject(FiscalCancellationService) private readonly cancellations: FiscalCancellationService,
     @Inject(FiscalSyncService) private readonly sync: FiscalSyncService,
-    @Inject(FiscalXmlExportService) private readonly xmlExport: FiscalXmlExportService,
+    @Inject(FiscalXmlExportJobService) private readonly xmlExport: FiscalXmlExportJobService,
     @Inject(FiscalFileRecoveryService) private readonly recovery: FiscalFileRecoveryService
   ) {}
 
@@ -56,21 +56,18 @@ export class FiscalDocumentsController {
     return this.recovery.status(user.tenantId);
   }
 
-  /** ZIP with the period XMLs for the accountant (production notes unless asked otherwise). */
-  @Get("exports/xml")
-  async exportXml(
-    @CurrentUser() user: AuthUser,
-    @Query("from") from: string,
-    @Query("to") to: string,
-    @Query("environment") environment: string | undefined,
-    @Res() response: Response
-  ) {
-    const file = await this.xmlExport.build(user.tenantId, {
-      from,
-      to,
-      environment: environment === "HOMOLOGATION" ? "HOMOLOGATION" : "PRODUCTION",
+  /**
+   * Queues the ZIP with the period XMLs for the accountant (production notes unless asked otherwise).
+   * The file is built in background and the user gets a notification with the download link.
+   */
+  @Post("exports/xml")
+  @HttpCode(202)
+  exportXml(@CurrentUser() user: AuthUser, @Body() dto: FiscalXmlExportDto) {
+    return this.xmlExport.request(user.tenantId, user.id, {
+      from: dto.from,
+      to: dto.to,
+      environment: dto.environment ?? "PRODUCTION",
     });
-    await this.send(response, { content: file.content, contentType: "application/zip", fileName: file.fileName }, "attachment");
   }
 
   @Get("documents")

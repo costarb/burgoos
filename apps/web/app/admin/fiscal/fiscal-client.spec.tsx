@@ -24,7 +24,7 @@ describe("FiscalClient", () => {
     recoverFiles: vi.fn(),
   };
   const profileActions = { saveProfile: vi.fn(), deleteProfile: vi.fn(), reloadProfiles: vi.fn(), assignProfiles: vi.fn() };
-  const documentActions = { loadDocuments: vi.fn(), reprocess: vi.fn(), cancel: vi.fn(), sync: vi.fn(), reviewTaxDivergence: vi.fn() };
+  const documentActions = { loadDocuments: vi.fn(), reprocess: vi.fn(), cancel: vi.fn(), sync: vi.fn(), reviewTaxDivergence: vi.fn(), exportXml: vi.fn() };
   const unissuedActions = { loadUnissued: vi.fn(), emitSale: vi.fn() };
 
   beforeEach(() => {
@@ -193,9 +193,14 @@ describe("FiscalClient", () => {
     for (const [label, value] of [["De", "2026-10-01"], ["Ate", "2026-10-31"]]) {
       await change(container.querySelector(`input[aria-label='${label}']`) as HTMLInputElement, value);
     }
-    expect(container.querySelector("[data-testid='fiscal-xml-export']")?.getAttribute("href")).toBe(
-      "/api/admin/fiscal/exports/xml?from=2026-10-01&to=2026-10-31&environment=HOMOLOGATION"
-    );
+    documentActions.exportXml.mockResolvedValue({
+      status: "success",
+      message: "Exportacao dos XMLs solicitada. O arquivo sera gerado em segundo plano e voce recebe o link de download nas notificacoes.",
+      data: { id: "export-1", status: "PENDING", created: true },
+    });
+    await click(container.querySelector("[data-testid='fiscal-xml-export']") as HTMLButtonElement);
+    expect(documentActions.exportXml).toHaveBeenCalledWith("2026-10-01", "2026-10-31", "HOMOLOGATION");
+    expect(container.textContent).toContain("voce recebe o link de download nas notificacoes");
     await click(button("Cancelar"));
     await submit(container.querySelector("[data-testid='fiscal-cancel-form']") as HTMLFormElement);
 

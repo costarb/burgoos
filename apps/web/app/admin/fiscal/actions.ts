@@ -33,6 +33,7 @@ import {
   syncFiscalDocument,
   reviewFiscalTaxDivergence,
   requestFiscalFileRecovery,
+  requestFiscalXmlExport,
   updateBlingSettings,
   updateFiscalConfiguration,
   updateFiscalProfile,
@@ -120,6 +121,21 @@ export async function cancelFiscalDocumentAction(id: string, reason: string) {
 
 export async function reviewFiscalTaxDivergenceAction(id: string) {
   return run<FiscalDocumentDetail>((token) => reviewFiscalTaxDivergence(token, id), "Divergencia marcada como revisada.", "Nao foi possivel marcar como revisada.");
+}
+
+export async function requestFiscalXmlExportAction(from: string, to: string, environment: "PRODUCTION" | "HOMOLOGATION") {
+  try {
+    const job = await requestFiscalXmlExport(await getAdminToken(), { from, to, environment });
+    return {
+      status: "success" as const,
+      message: job.created
+        ? "Exportacao dos XMLs solicitada. O arquivo sera gerado em segundo plano e voce recebe o link de download nas notificacoes."
+        : "Ja existe uma exportacao deste periodo em andamento. Voce recebe o link de download nas notificacoes.",
+      data: job,
+    };
+  } catch (error) {
+    return { status: "error" as const, message: errorMessage(error, "Nao foi possivel solicitar a exportacao dos XMLs.") };
+  }
 }
 
 export async function syncFiscalDocumentAction(id: string) {

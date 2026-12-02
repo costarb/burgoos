@@ -19,6 +19,11 @@ export interface FiscalDocumentActions {
   cancel: (id: string, reason: string) => Promise<FiscalActionState<FiscalDocumentDetail>>;
   sync: (id: string) => Promise<FiscalActionState<FiscalDocumentDetail>>;
   reviewTaxDivergence: (id: string) => Promise<FiscalActionState<FiscalDocumentDetail>>;
+  exportXml: (
+    from: string,
+    to: string,
+    environment: "PRODUCTION" | "HOMOLOGATION"
+  ) => Promise<FiscalActionState<{ id: string; status: string; created: boolean }>>;
 }
 
 interface Props {
@@ -121,14 +126,16 @@ export function FiscalDocumentsTab({ mode, initialPage, environment = "PRODUCTIO
               Filtrar
             </button>
             {from && to ? (
-              <a
-                className="inline-flex items-center gap-1 rounded-md border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+              <button
+                className="inline-flex items-center gap-1 rounded-md border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60"
                 data-testid="fiscal-xml-export"
-                href={`/api/admin/fiscal/exports/xml?${new URLSearchParams({ from, to, environment }).toString()}`}
-                title="ZIP com os XMLs autorizados e cancelados e um resumo para o contador"
+                disabled={busy}
+                onClick={() => void run(() => actions.exportXml(from, to, environment))}
+                title="Gera em segundo plano um ZIP com os XMLs autorizados e cancelados e um resumo para o contador. O link chega nas notificacoes."
+                type="button"
               >
                 <Download aria-hidden className="h-4 w-4" /> Exportar XMLs
-              </a>
+              </button>
             ) : (
               <span className="text-xs text-slate-500">Informe o periodo para exportar os XMLs</span>
             )}

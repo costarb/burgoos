@@ -22,11 +22,12 @@ import { ExportJobService } from "./export-job.service";
 @ApiTags("admin exports")
 @ApiBearerAuth()
 @Controller("admin/exports")
-@UseGuards(JwtAuthGuard, FinancialManagementRolesGuard, PermissionGuard)
+@UseGuards(JwtAuthGuard)
 export class ExportJobController {
   constructor(@Inject(ExportJobService) private readonly exportJobService: ExportJobService) {}
 
   @Post()
+  @UseGuards(FinancialManagementRolesGuard, PermissionGuard)
   @RequirePermission("finance.view", "finance.manage")
   @ApiOperation({ summary: "Request an asynchronous admin export job" })
   @ApiAcceptedResponse({ description: "Export job accepted for background processing." })
@@ -40,6 +41,7 @@ export class ExportJobController {
   }
 
   @Get(":exportId")
+  @UseGuards(FinancialManagementRolesGuard, PermissionGuard)
   @RequirePermission("finance.view", "finance.manage")
   @ApiOperation({ summary: "Get an admin export job status" })
   @ApiParam({ name: "exportId", description: "Export job identifier." })
@@ -49,8 +51,11 @@ export class ExportJobController {
     return this.exportJobService.get(user.tenantId, user.id, exportId);
   }
 
+  /**
+   * Only the user who requested the export can download it (checked in the service). No finance
+   * permission here: fiscal users download the accountant XML ZIP through the same link.
+   */
   @Get(":exportId/download")
-  @RequirePermission("finance.view", "finance.manage")
   @ApiOperation({ summary: "Download a completed admin export file" })
   @ApiParam({ name: "exportId", description: "Export job identifier." })
   @ApiOkResponse({ description: "Generated export file." })
