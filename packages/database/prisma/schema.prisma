@@ -582,12 +582,14 @@ enum ExternalMovementStatus {
 enum ExportContext {
   PAYABLES
   MANAGEMENT_REPORT
+  FISCAL_XML
 }
 
 enum ExportFormat {
   CSV
   PDF
   XLSX
+  ZIP
 }
 
 enum ExportJobStatus {
@@ -616,6 +618,7 @@ enum BackgroundJobType {
   SALES_AUTO_IMPORT
   FISCAL_FILE_RECOVERY
   LEGACY_IMAGE_MIGRATION
+  FISCAL_XML_EXPORT
 }
 
 enum BackgroundJobPriority {

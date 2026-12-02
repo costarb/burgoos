@@ -1,6 +1,6 @@
-export type ExportContext = "PAYABLES" | "MANAGEMENT_REPORT";
+export type ExportContext = "PAYABLES" | "MANAGEMENT_REPORT" | "FISCAL_XML";
 
-export type ExportFormat = "CSV" | "PDF" | "XLSX";
+export type ExportFormat = "CSV" | "PDF" | "XLSX" | "ZIP";
 
 export type ExportJobStatus = "PENDING" | "PROCESSING" | "COMPLETED" | "FAILED" | "EXPIRED";
 

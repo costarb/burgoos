@@ -56,7 +56,8 @@ export class ExportJobWorker implements OnModuleInit {
     let after: string | undefined;
     do {
       const page = await this.prisma.exportJob.findMany({
-        where: { status: ExportJobStatus.PENDING, backgroundJobId: null },
+        // Fiscal XML exports have their own background job (FISCAL_XML_EXPORT) in the fiscal module.
+        where: { status: ExportJobStatus.PENDING, backgroundJobId: null, context: { not: "FISCAL_XML" } },
         select: { id: true, tenantId: true, fingerprint: true },
         orderBy: { id: "asc" },
         take: 25,
